@@ -1,0 +1,13 @@
+{
+  "name": "final-review-server",
+  "private": true,
+  "version": "0.3.0",
+  "description": "期末复习产品后端：内容导入 + 权重快照 + 只读 API",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}
