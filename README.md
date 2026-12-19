@@ -82,17 +82,18 @@ tests/                        node:test 单测（engine.test.mjs + rules.test.mj
 |---|---|---|
 | `#/weights` | 三输入 → 权重表（试卷/题库题数、权重、置信度）+ 权重雷达 + 知识库树 | `engine.buildModel()` |
 | `#/mastery` | 拖各知识点正确率 → 生成作答证据 → 雷达 / 掌握度表 / 优先级 / 通过率区间 | `engine.buildModel()` + `engine.assessMastery()` |
-| `#/import` | 上传三份 Word（.docx）：知识点文档 → 知识库、考试试卷 → 拆题归类 → 权重、复习文档 → 重点分析；生成结果应用到前两页；可一键恢复默认数据 | `src/lib/docImport.js` + `engine.buildModel()` |
+| `#/import` | 上传三份文档（.docx / .pdf）：知识点文档 → 知识库、考试试卷 → 拆题归类 → 权重、复习文档 → 重点分析；生成结果应用到前两页；可一键恢复默认数据 | `src/lib/docImport.js` + `engine.buildModel()` |
 
 > 其余练习/错题本/诊断/计划/上传/设置页面已撤掉——前端只负责演示 G2 算法模块。
 
-### Word 文档导入（`src/lib/docImport.js`）
+### 文档导入（`src/lib/docImport.js`）
 
+- **读取**：`.docx` → mammoth 抽纯文本；`.pdf` → pdfjs-dist（浏览器内）按页抽文字层、按 y 坐标聚行，`normalize('NFKC')` 修正康熙部首字符（如 `⼀`→`一`）
 - **知识点文档**：识别 `第X章 / 一、` 一级标题、`X.Y / 第X节 / （一）` 二级标题 → 生成 `topics`（一级/二级 + keywords 从名称拆词并向下合并）；无标题时用短行兜底
 - **考试试卷**：按题号递增拆题（支持 `1. / 1、/ 1）`，忽略题内小问；`一、选择题` 等大题头会重置题号）→ 用关键词命中归类到知识点 → 生成 `examPapers`（权重输入）；未归类题目单独计数
-- **复习文档**：按约 1500 字切页 → `analyzeFocus` 关键词命中 × 位置加权 → 重点度 0-100 / 来源页 / snippet
+- **复习文档**：PDF 用**真实页码**，docx 按约 1500 字切页估算 → `analyzeFocus` 关键词命中 × 位置加权 → 重点度 0-100 / 来源页 / snippet
 - 解析结果保存在 localStorage（`mastery_imported_dataset`），`#/weights`、`#/mastery` 优先读它；`#/import` 可「恢复默认数据」回到后端 dataset / seed
-- 仅支持 `.docx`（.doc 请另存）；扫描图片版 Word 无文字会给出错误提示；无题库时权重退化为试卷分布占比
+- 仅支持 `.docx` / `.pdf`（旧版 `.doc` 请另存）；**扫描图片版 PDF 无文字层，无法提取**（会给出错误提示）；无题库时权重退化为试卷分布占比
 
 ## API 摘要
 

@@ -34,6 +34,71 @@ export async function readDocxText(file) {
   return text;
 }
 
+// ---------------- 读取 .pdf（文字层；扫描图片版读不了） ----------------
+
+export async function readPdfPages(file) {
+  if (!file) throw new Error('请选择文件');
+  let pdfjsLib;
+  let workerUrl;
+  try {
+    pdfjsLib = await import('pdfjs-dist');
+    workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+  } catch {
+    throw new Error('加载 PDF 解析器失败');
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+
+  let pdf;
+  try {
+    const data = new Uint8Array(await file.arrayBuffer());
+    pdf = await pdfjsLib.getDocument({ data }).promise;
+  } catch (err) {
+    throw new Error(`解析 PDF 失败：${err?.message || '文件可能已损坏'}`);
+  }
+
+  const pages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    // 按 y 坐标把文字项聚成行（y 变了就换行），便于后面按行识别标题/题号
+    const lines = [];
+    let lastY = null;
+    let line = '';
+    for (const it of tc.items) {
+      const y = Math.round(Number(it.transform && it.transform[5]) || 0);
+      if (lastY !== null && Math.abs(y - lastY) > 2) {
+        if (line.trim()) lines.push(line.trim());
+        line = '';
+      }
+      line += it.str || '';
+      lastY = y;
+    }
+    if (line.trim()) lines.push(line.trim());
+    // 部分 PDF 会把「一/二/三…」抽成康熙部首字符（如 ⼀ U+2F00），NFKC 归一化回正常汉字
+    pages.push(lines.join('\n').normalize('NFKC'));
+  }
+
+  if (!pages.join('').trim()) {
+    throw new Error('未能从 PDF 中提取到文字：可能是扫描件或图片版 PDF（无法本地识别，请换成电子版或手动整理）');
+  }
+  return pages;
+}
+
+/** 统一入口：按后缀分发 .docx / .pdf → { format, text, pageTexts } */
+export async function readDocumentFile(file) {
+  if (!file) throw new Error('请选择文件');
+  const name = String(file.name || '').toLowerCase();
+  if (name.endsWith('.docx')) {
+    const text = await readDocxText(file);
+    return { format: 'docx', text, pageTexts: null };
+  }
+  if (name.endsWith('.pdf')) {
+    const pageTexts = await readPdfPages(file);
+    return { format: 'pdf', text: pageTexts.join('\n'), pageTexts };
+  }
+  throw new Error('仅支持 .docx / .pdf 文档（旧版 .doc 请先另存为 .docx；扫描图片版 PDF 无法提取文字）');
+}
+
 // ---------------- 工具 ----------------
 
 function cleanLine(s) {
@@ -241,8 +306,11 @@ export function chunkToPages(text, size = 1500) {
   return pages.length ? pages : [''];
 }
 
-export function parseReviewDoc(text, topics, { title = '复习文档' } = {}) {
-  const pageTexts = chunkToPages(text);
+export function parseReviewDoc(text, topics, { title = '复习文档', pageTexts: providedPages = null } = {}) {
+  // PDF 有真实分页就直接用；docx 没有页码则按约 1500 字切页估算
+  const pageTexts = Array.isArray(providedPages) && providedPages.length
+    ? providedPages
+    : chunkToPages(text);
   const rootTopics = (topics || []).filter((t) => !t.parentId);
   const focusItems = analyzeFocus({ pageTexts, title, topics: rootTopics });
   return {

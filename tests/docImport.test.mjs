@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import {
-  readDocxText, parseTopicsFromText, parseExamPaperFromText, parseReviewDoc, chunkToPages
+  readDocxText, readDocumentFile, parseTopicsFromText, parseExamPaperFromText, parseReviewDoc, chunkToPages
 } from '../src/lib/docImport.js';
 import { buildModel, assessMastery } from '../engine/index.js';
 
@@ -114,6 +114,34 @@ test('chunkToPages: 按约 1500 字切页', () => {
   const pages = chunkToPages(paras, 1500);
   assert.ok(pages.length >= 2);
   assert.equal(chunkToPages('').length, 1);
+});
+
+test('parseReviewDoc: 传入真实分页（PDF）时 sourcePages 用真实页码', () => {
+  const { topics } = parseTopicsFromText(topicText);
+  const pages = [
+    '第一章 函数与极限：极限的介绍。',
+    '第二章 导数与微分：导数的计算。',
+    '第三章 不定积分：换元积分法。'
+  ];
+  const res = parseReviewDoc(pages.join('\n'), topics, { title: 'PDF讲义', pageTexts: pages });
+  assert.equal(res.pageCount, 3);
+
+  const t1 = res.focusItems.find((f) => f.matchedTopicId === 'top_1');
+  const t2 = res.focusItems.find((f) => f.matchedTopicId === 'top_2');
+  const t3 = res.focusItems.find((f) => f.matchedTopicId === 'top_3');
+  assert.deepEqual(t1.sourcePages, [1]);
+  assert.deepEqual(t2.sourcePages, [2]);
+  assert.deepEqual(t3.sourcePages, [3]);
+});
+
+test('readDocumentFile: 按后缀分发；不支持的格式报友好错误', async () => {
+  await assert.rejects(readDocumentFile(new File(['x'], 'a.txt')), /仅支持 \.docx \/ \.pdf/);
+
+  const buf = await makeDocx(topicText);
+  const res = await readDocumentFile(new File([buf], '知识点.docx'));
+  assert.equal(res.format, 'docx');
+  assert.ok(res.text.includes('第一章 函数与极限'));
+  assert.equal(res.pageTexts, null);
 });
 
 test('导入三件套 → buildModel 权重（无题库时退化为试卷分布）', () => {

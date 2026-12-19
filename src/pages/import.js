@@ -2,7 +2,7 @@
 import { escapeHtml, formatDateTime } from '../core/dom.js';
 import { renderError } from '../components/states.js';
 import {
-  readDocxText, parseTopicsFromText, parseExamPaperFromText, parseReviewDoc
+  readDocumentFile, parseTopicsFromText, parseExamPaperFromText, parseReviewDoc
 } from '../lib/docImport.js';
 import {
   saveImportedDataset, clearImportedDataset, getImportedDataset, getEngineContext
@@ -13,6 +13,7 @@ export async function mount(container, ctx) {
     topicText: null,
     examText: null,
     reviewText: null,
+    reviewPageTexts: null,
     topicTitle: '',
     examTitle: '',
     reviewTitle: '',
@@ -47,7 +48,8 @@ export async function mount(container, ctx) {
     if (state.reviewText && state.topicsResult) {
       try {
         state.reviewResult = parseReviewDoc(state.reviewText, state.topicsResult.topics, {
-          title: state.reviewTitle || '复习文档'
+          title: state.reviewTitle || '复习文档',
+          pageTexts: state.reviewPageTexts
         });
       } catch (err) {
         state.reviewResult = null;
@@ -61,8 +63,8 @@ export async function mount(container, ctx) {
   async function handleUpload(kind, file) {
     state.errors[kind] = null;
     try {
-      const text = await readDocxText(file);
-      const title = file.name.replace(/\.docx$/i, '');
+      const { text, pageTexts } = await readDocumentFile(file);
+      const title = file.name.replace(/\.(docx|pdf)$/i, '');
       if (kind === 'topics') {
         state.topicText = text;
         state.topicTitle = title;
@@ -81,6 +83,7 @@ export async function mount(container, ctx) {
         state.reviewText = text;
         state.reviewTitle = title;
         state.reviewFileName = file.name;
+        state.reviewPageTexts = pageTexts;
       }
     } catch (err) {
       state.errors[kind] = err.message;
@@ -186,8 +189,8 @@ export async function mount(container, ctx) {
       <div class="card">
         <div class="card-title"><h2>${heading}</h2><span class="tag">${desc}</span></div>
         <div class="row">
-          <label class="btn btn-sm" style="cursor:pointer">选择 Word 文档（.docx）
-            <input type="file" accept=".docx" data-kind="${kind}" hidden />
+          <label class="btn btn-sm" style="cursor:pointer">选择文档（.docx / .pdf）
+            <input type="file" accept=".docx,.pdf" data-kind="${kind}" hidden />
           </label>
           <span class="muted small">${fileName ? `已读取：${escapeHtml(fileName)}` : '尚未选择文件'}</span>
         </div>
@@ -242,8 +245,8 @@ export async function mount(container, ctx) {
 
     container.innerHTML = `
       <div class="card">
-        <h1>数据导入（Word 文档）</h1>
-        <p class="muted">上传三份 .docx 文档，本地解析后生成对应的算法结果：</p>
+        <h1>数据导入（Word / PDF 文档）</h1>
+        <p class="muted">上传三份文档（.docx 或 .pdf；电子版 PDF 有文字层可读，扫描图片版无法提取），本地解析后生成对应的算法结果：</p>
         <p class="small muted">① 知识点文档 → 知识库（一级 / 二级知识点树 + 关键词）　② 考试试卷 → 拆题并归类 → 权重模型输入　③ 复习文档 → 重点分析（关键词命中 / 重点度 / 来源页）</p>
       </div>
       ${bannerHtml()}
